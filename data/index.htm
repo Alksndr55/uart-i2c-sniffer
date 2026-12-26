@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UART I2C Sniffer by Alksndr</title>
+  <style>
+    :root {
+      --navy: #0f2138;
+      --paper: #eef2f7;
+      --card: #ffffff;
+      --ink: #152238;
+      --muted: #667085;
+      --line: #d7dee8;
+      --blue: #0b77d9;
+      --blue-2: #075fae;
+      --green: #0e9373;
+      --purple: #8847bf;
+      --amber: #d88a08;
+      --ok: #0b7545;
+      --ok-bg: #e5f5ef;
+      --error: #a62222;
+      --error-bg: #fdeeee;
+      --busy: #6d4d08;
+      --busy-bg: #fff5dc;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font: 15px/1.45 "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    header {
+      color: #fff;
+      background: linear-gradient(125deg, var(--navy), #193552);
+      border-bottom: 4px solid #19a8e0;
+    }
+    .header-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 22px 22px 20px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    h1 { margin: 0 0 5px; font-size: clamp(26px, 3.3vw, 34px); letter-spacing: -.5px; }
+    .subtitle { margin: 0; color: #bfd4ed; font-size: 14px; }
+    .header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+    .badge-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .battery-badge {
+      padding: 5px 10px;
+      border: 1px solid #3f7796;
+      border-radius: 999px;
+      background: #12364e;
+      color: #c8efff;
+      font: 600 12px/1.25 Consolas, monospace;
+      white-space: nowrap;
+    }
+    .battery-badge.warn { color: #ffd08a; background: #4b2a16; border-color: #ad6b2e; }
+    .wifi-signal {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px;
+      border: 1px solid #3f7796;
+      border-radius: 999px;
+      background: #12364e;
+      color: #c8efff;
+      font: 600 12px/1.25 Consolas, monospace;
+      white-space: nowrap;
+    }
+    .wifi-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; }
+    .wifi-bars i { display: block; width: 3px; border-radius: 1px; background: #40607a; }
+    .wifi-bars i:nth-child(1) { height: 4px; }
+    .wifi-bars i:nth-child(2) { height: 7px; }
+    .wifi-bars i:nth-child(3) { height: 10px; }
+    .wifi-bars i:nth-child(4) { height: 13px; }
+    .wifi-signal.good .wifi-bars i.on { background: #55d7a0; }
+    .wifi-signal.fair .wifi-bars i.on { background: #f3b64b; }
+    .wifi-signal.weak .wifi-bars i.on { background: #ff8d8d; }
+    .wifi-signal.offline { color: #8aa4bd; }
+    .firmware {
+      padding: 5px 11px;
+      border: 1px solid #6486ae;
+      border-radius: 999px;
+      color: #e9f3ff;
+      font: 600 12px/1.25 Consolas, monospace;
+      white-space: nowrap;
+    }
+    .net-state { color: #bcd2ec; font: 12px/1.35 Consolas, monospace; text-align: right; }
+    main { max-width: 1440px; margin: 0 auto; padding: 17px 20px 32px; }
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-height: 43px;
+      margin-bottom: 16px;
+      padding: 9px 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .status::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #9ba8ba;
+    }
+    .status.ok { color: var(--ok); border-color: #b8dfc9; background: var(--ok-bg); }
+    .status.ok::before { background: var(--ok); }
+    .status.error { color: var(--error); border-color: #e9baba; background: var(--error-bg); }
+    .status.error::before { background: var(--error); }
+    .status.busy { color: var(--busy); border-color: #efd699; background: var(--busy-bg); }
+    .status.busy::before { background: var(--amber); }
+    .card {
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--card);
+      box-shadow: 0 4px 14px rgba(15, 33, 56, .045);
+    }
+    .overview {
+      display: grid;
+      grid-template-columns: minmax(0, 1.72fr) minmax(345px, .88fr);
+      gap: 18px;
+      align-items: start;
+      margin-bottom: 20px;
+    }
+    .board-card { padding: 10px; overflow: hidden; }
+    .board-card a { display: block; border-radius: 10px; outline-offset: 3px; }
+    .board-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+    }
+    .side-stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+    .wifi-card, .terminal-card { padding: 20px 22px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+    h2 { margin: 0; font-size: 21px; letter-spacing: -.15px; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 25px;
+      padding: 3px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .status-pill.ok { color: var(--ok); background: var(--ok-bg); }
+    .status-pill.warn { color: var(--busy); background: var(--busy-bg); }
+    .status-pill.blue { color: var(--blue-2); background: #e8f3fc; }
+    .hint { margin: 3px 0 14px; color: var(--muted); font-size: 13px; }
+    .hint.small { margin: 10px 0 0; font-size: 12px; }
+    .wifi-note { margin: -4px 0 13px; line-height: 1.45; }
+    .summary { margin: 12px 0 15px; display: grid; grid-template-columns: auto 1fr; gap: 5px 18px; align-items: baseline; font-size: 14px; }
+    .summary dt { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .summary dd { margin: 0; font: 600 14px/1.35 Consolas, monospace; overflow-wrap: anywhere; }
+    .btn, button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 39px;
+      padding: 8px 16px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      font: 650 14px/1.2 "Segoe UI", sans-serif;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-primary { color: #fff; background: var(--blue); border-color: var(--blue-2); }
+    .btn-primary:hover { background: var(--blue-2); }
+    .btn-primary:disabled { opacity: .6; cursor: wait; }
+    .btn-primary.wide { width: 100%; min-height: 44px; font-size: 15px; }
+    .btn-secondary { color: var(--ink); background: #fff; border-color: #b9c4d3; }
+    .btn-secondary:hover { background: #edf2f8; }
+    .btn-danger { color: #8d2929; background: #fff; border-color: #dab1b1; }
+    .btn-danger:hover { background: #fdf0f0; }
+    .wifi-settings { margin-top: 17px; padding-top: 16px; border-top: 1px solid var(--line); }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 14px; }
+    .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .field.wide { grid-column: 1 / -1; }
+    .field small { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.35; }
+    label, .label { font-size: 12px; font-weight: 650; color: #44516a; letter-spacing: .1px; }
+    input[type="text"], input[type="number"], input[type="password"], select {
+      width: 100%;
+      min-height: 39px;
+      padding: 7px 10px;
+      border: 1px solid #bdc7d6;
+      border-radius: 7px;
+      color: var(--ink);
+      background: #fff;
+      font: 14px/1.3 Consolas, "Segoe UI", monospace;
+    }
+    input:focus, select:focus { outline: 2px solid #82bdf3; outline-offset: 1px; border-color: var(--blue); }
+    input[type="number"] { font-variant-numeric: tabular-nums; }
+    .check { display: flex; align-items: flex-start; gap: 9px; font-size: 14px; font-weight: 600; color: var(--ink); }
+    .check input { width: 17px; height: 17px; margin: 1px 0 0; flex: 0 0 auto; accent-color: var(--blue); }
+    .check small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; }
+    .terminal-list { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
+    .terminal-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 46px;
+      padding: 5px 8px 5px 13px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8fafd;
+      font: 600 13px/1.3 Consolas, monospace;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+    .dot.com0 { background: var(--blue); }
+    .dot.com1 { background: var(--green); }
+    .dot.com2 { background: #0f7f8c; }
+    .terminal-row .tcp-label { color: var(--muted); font-family: "Segoe UI", sans-serif; font-weight: 500; font-size: 13px; margin-right: auto; }
+    .btn-open {
+      min-height: 32px;
+      padding: 5px 12px;
+      border-radius: 7px;
+      font-size: 13px;
+    }
+    .btn-open.com0 { color: var(--blue-2); background: #e8f3fc; }
+    .btn-open.com1 { color: #0a6c54; background: #e5f5ef; }
+    .btn-open.com2 { color: #0b6772; background: #e2f5f7; }
+    .btn-open:hover { filter: brightness(.96); }
+    .section-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin: 0 0 12px 2px; }
+    .section-head h2 { font-size: 22px; }
+    .section-head span { color: var(--muted); font-size: 13px; }
+    .uart-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+    .uart-card { --port: var(--blue); --soft: #e8f3fc; padding: 18px 18px 16px; border-top: 4px solid var(--port); }
+    .uart-card.com1 { --port: var(--green); --soft: #e5f5ef; }
+    .uart-card.com2 { --port: #0f7f8c; --soft: #e2f5f7; }
+    .uart-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 11px; }
+    .uart-head h3 { margin: 0; font-size: 25px; letter-spacing: -.3px; }
+    .uart-name { color: var(--port); font: 700 12px/1.2 Consolas, monospace; }
+    .uart-pill {
+      margin-left: auto;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: var(--soft);
+      color: var(--port);
+      font: 700 11px/1.2 Consolas, monospace;
+      white-space: nowrap;
+    }
+    .pin-badge {
+      margin-bottom: 13px;
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f7f9fc;
+      color: #2e4058;
+      font: 600 13px/1.35 Consolas, monospace;
+    }
+    .uart-card .grid { gap: 12px 12px; }
+    .pair-note { margin: 13px 0 0; color: var(--muted); font-size: 12px; }
+    .protocol-help { margin-top: 12px; color: var(--muted); font-size: 12px; }
+    .protocol-help summary { cursor: pointer; color: #0b6772; font-weight: 650; }
+    .protocol-help pre {
+      margin: 8px 0 0;
+      padding: 9px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f7f9fc;
+      color: #2e4058;
+      font: 12px/1.55 Consolas, monospace;
+      white-space: pre-wrap;
+    }
+    .actions {
+      position: sticky;
+      bottom: 8px;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+      padding: 12px 15px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, .96);
+      box-shadow: 0 -4px 18px rgba(15, 33, 56, .09);
+      flex-wrap: wrap;
+    }
+    .actions .spacer { flex: 1 1 auto; }
+    footer { padding: 16px 3px 0; color: var(--muted); font-size: 12px; }
+    @media (max-width: 1120px) {
+      .overview { grid-template-columns: 1fr; }
+      .side-stack { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+      .uart-grid { grid-template-columns: 1fr 1fr; }
+      .uart-card.com2 { grid-column: 1 / -1; }
+    }
+    @media (max-width: 760px) {
+      main { padding: 14px 12px 28px; }
+      .header-inner { padding: 19px 15px; }
+      .header-right { align-items: flex-start; }
+      .badge-row { justify-content: flex-start; }
+      .net-state { text-align: left; }
+      .side-stack, .uart-grid { grid-template-columns: 1fr; }
+      .uart-card.com2 { grid-column: auto; }
+      .card { padding: 16px 14px; }
+      .wifi-card, .terminal-card { padding: 17px 16px; }
+      .actions { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>UART I2C Sniffer by Alksndr</h1>
+        <p class="subtitle">2 × UART + I²C ↔ TCP</p>
+      </div>
+      <div class="header-right">
+        <div class="badge-row">
+          <span class="wifi-signal offline" id="wifiSignal" title="Уровень сигнала Wi‑Fi">
+            <span class="wifi-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="wifiRssi">Wi‑Fi: …</span>
+          </span>
+          <span class="battery-badge" id="batteryBadge" title="Напряжение батареи">АКБ: …</span>
+          <div class="firmware" id="firmware_rev">Firmware: …</div>
+        </div>
+        <div class="net-state" id="net_state">WiFi: …</div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="status" class="status" role="status" aria-live="polite">Чтение настроек…</div>
+
+    <form id="config" action="/set" method="post" autocomplete="off">
+      <div class="overview">
+        <section class="card board-card" aria-label="Карта платы">
+          <a href="/board-map.png?v=3" target="_blank" rel="noopener" title="Открыть карту платы в полном размере">
+            <img src="/board-map.png?v=3" alt="Карта платы ESP32 DevKitC-32: COM0 RX D21 TX TX0, COM1 RX D16 TX D17, I2C SDA D23 SCL D22, D2 RX-светодиод, D4 TX-светодиод, D32 вход батареи, USB-C CH340C">
+          </a>
+        </section>
+
+        <div class="side-stack">
+          <section class="card wifi-card" aria-label="Wi‑Fi">
+            <div class="card-head">
+              <h2>Wi‑Fi</h2>
+              <span id="wifiBadge" class="status-pill warn">STA …</span>
+            </div>
+            <dl class="summary">
+              <dt>Сеть</dt><dd id="wifiSummarySsid">…</dd>
+              <dt>IP‑адрес</dt><dd id="wifiSummaryIp">…</dd>
+              <dt>AP по кнопке BOOT</dt><dd id="wifiSummaryAp">…</dd>
+            </dl>
+            <p class="hint small wifi-note">Удержание <b>BOOT</b> ≈1,5 с после загрузки включает открытую AP; STA при этом продолжает подключаться. Обычная загрузка — только STA с бесконечными повторными попытками.</p>
+            <button type="button" id="wifiToggle" class="btn btn-primary wide" aria-expanded="false" aria-controls="wifiSettings">Открыть настройки Wi‑Fi →</button>
+            <div id="wifiSettings" class="wifi-settings" hidden>
+              <div class="grid">
+                <div class="field wide">
+                  <label for="receiverName">Имя устройства / резервной AP</label>
+                  <input id="receiverName" name="receiverName" type="text" maxlength="31" required>
+                </div>
+                <div class="field">
+                  <label for="WiFi_ssid">SSID сети (STA)</label>
+                  <input id="WiFi_ssid" name="WiFi_ssid" type="text" maxlength="31" spellcheck="false">
+                </div>
+                <div class="field">
+                  <label for="WiFi_pw">Пароль сети (STA)</label>
+                  <input id="WiFi_pw" name="WiFi_pw" type="password" maxlength="63" value="********" spellcheck="false" autocomplete="new-password">
+                  <small>8–63 ASCII‑символа; «********» оставляет сохранённый ключ WPA2.</small>
+                </div>
+                <div class="field">
+                  <label for="iWiFiSearchTime">Интервал попыток STA, с</label>
+                  <input id="iWiFiSearchTime" name="iWiFiSearchTime" type="number" min="5" max="120" step="1">
+                  <small>От 5 до 120 с; после неудачи плата повторяет подключение без ограничения числа попыток.</small>
+                </div>
+                <div class="field">
+                  <label for="iWiFiTxPower">Мощность Wi‑Fi, шаги 0,25 дБм</label>
+                  <input id="iWiFiTxPower" name="iWiFiTxPower" type="number" min="8" max="84" step="4">
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card terminal-card" aria-label="Терминалы">
+            <div class="card-head">
+              <h2>Данные из терминалов</h2>
+              <span class="status-pill blue">RX / TX</span>
+            </div>
+            <p class="hint">Пассивный просмотр потока выбранного UART в отдельном окне браузера. TCP‑мост продолжает работать.</p>
+            <div class="terminal-list">
+              <div class="terminal-row">
+                <span class="dot com0"></span><strong>COM0</strong><span class="tcp-label">TCP 8880</span>
+                <a class="btn btn-open com0" href="/terminal.htm?port=0">Открыть →</a>
+              </div>
+              <div class="terminal-row">
+                <span class="dot com1"></span><strong>COM1</strong><span class="tcp-label">TCP 8881</span>
+                <a class="btn btn-open com1" href="/terminal.htm?port=1">Открыть →</a>
+              </div>
+              <div class="terminal-row">
+                <span class="dot com2"></span><strong>I²C</strong><span class="tcp-label">TCP 8882</span>
+                <a class="btn btn-open com2" href="/terminal.htm?port=2">Открыть →</a>
+              </div>
+            </div>
+            <p class="hint small">В буфере порта хранятся последние 96 событий RX/TX. Просмотр не отправляет данные в UART.</p>
+          </section>
+        </div>
+      </div>
+
+      <section aria-labelledby="uartHeading">
+        <div class="section-head">
+          <h2 id="uartHeading">Аппаратные UART и I²C</h2>
+          <span>каждый канал работает только со своим TCP‑портом</span>
+        </div>
+        <div class="uart-grid">
+          <section class="card uart-card com0" aria-label="COM0">
+            <div class="uart-head">
+              <h3>COM0</h3><span class="uart-name">UART0</span>
+              <span class="uart-pill">TCP 8880 ↔ UART0</span>
+            </div>
+            <div class="pin-badge">RX D21 · TX TX0 (GPIO1)</div>
+            <div class="grid">
+              <div class="field">
+                <label for="COM0Baudrate">Скорость, бод</label>
+                <input id="COM0Baudrate" name="COM0Baudrate" type="number" min="300" max="921600" step="1" list="baudrates" required>
+              </div>
+              <div class="field">
+                <label for="TCPPort0">TCP‑порт</label>
+                <input id="TCPPort0" name="TCPPort0" type="number" min="1024" max="65535" step="1" required>
+              </div>
+              <div class="field">
+                <label for="COM0Data">Биты данных</label>
+                <select id="COM0Data" name="COM0Data"><option value="8">8</option><option value="7">7</option><option value="6">6</option><option value="5">5</option></select>
+              </div>
+              <div class="field">
+                <label for="COM0Stop">Стоп‑биты</label>
+                <select id="COM0Stop" name="COM0Stop"><option value="1">1</option><option value="2">2</option></select>
+              </div>
+              <div class="field">
+                <label for="COM0Parity">Чётность</label>
+                <select id="COM0Parity" name="COM0Parity"><option value="N">Нет (N)</option><option value="E">Чётная (E)</option><option value="O">Нечётная (O)</option></select>
+              </div>
+            </div>
+            <p class="pair-note">Только UART0 ↔ TCP 8880. TX0 также идёт на CH340C — USB‑прошивка сохраняется.</p>
+          </section>
+
+          <section class="card uart-card com1" aria-label="COM1">
+            <div class="uart-head">
+              <h3>COM1</h3><span class="uart-name">UART1</span>
+              <span class="uart-pill">TCP 8881 ↔ UART1</span>
+            </div>
+            <div class="pin-badge">RX D16 (RX2) · TX D17 (TX2)</div>
+            <div class="grid">
+              <div class="field">
+                <label for="COM1Baudrate">Скорость, бод</label>
+                <input id="COM1Baudrate" name="COM1Baudrate" type="number" min="300" max="921600" step="1" list="baudrates" required>
+              </div>
+              <div class="field">
+                <label for="TCPPort1">TCP‑порт</label>
+                <input id="TCPPort1" name="TCPPort1" type="number" min="1024" max="65535" step="1" required>
+              </div>
+              <div class="field">
+                <label for="COM1Data">Биты данных</label>
+                <select id="COM1Data" name="COM1Data"><option value="8">8</option><option value="7">7</option><option value="6">6</option><option value="5">5</option></select>
+              </div>
+              <div class="field">
+                <label for="COM1Stop">Стоп‑биты</label>
+                <select id="COM1Stop" name="COM1Stop"><option value="1">1</option><option value="2">2</option></select>
+              </div>
+              <div class="field">
+                <label for="COM1Parity">Чётность</label>
+                <select id="COM1Parity" name="COM1Parity"><option value="N">Нет (N)</option><option value="E">Чётная (E)</option><option value="O">Нечётная (O)</option></select>
+              </div>
+            </div>
+            <p class="pair-note">Только UART1 ↔ TCP 8881.</p>
+          </section>
+
+          <section class="card uart-card com2" aria-label="I²C">
+            <div class="uart-head">
+              <h3>I²C</h3><span class="uart-name">Master / Sniffer</span>
+              <span class="uart-pill">TCP 8882 ↔ I²C</span>
+            </div>
+            <div class="pin-badge">SDA D23 (GPIO23) · SCL D22 (GPIO22)</div>
+            <div class="grid">
+              <div class="field">
+                <label for="i2cMode">Режим</label>
+                <select id="i2cMode" name="i2cMode">
+                  <option value="master">Мастер (TCP 8882)</option>
+                  <option value="sniff">Прослушивание (сниффер)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="i2cSpeed">Скорость шины</label>
+                <select id="i2cSpeed" name="i2cSpeed">
+                  <option value="100000">100 кГц</option>
+                  <option value="400000">400 кГц</option>
+                </select>
+              </div>
+            </div>
+            <details class="protocol-help">
+              <summary>Команды TCP 8882</summary>
+              <pre>S — сканировать шину
+W &lt;addr&gt; &lt;hex&gt;... — записать
+R &lt;addr&gt; &lt;count&gt; — прочитать
+X &lt;addr&gt; &lt;count&gt; &lt;hex&gt;... — запись + чтение
+H — справка</pre>
+            </details>
+            <p class="pair-note">Режим и скорость применяются после перезагрузки. Нужны подтяжки SDA/SCL к 3,3 В (обычно 4,7 кОм).</p>
+          </section>
+        </div>
+      </section>
+
+      <datalist id="baudrates">
+        <option value="1200"><option value="2400"><option value="4800"><option value="9600">
+        <option value="19200"><option value="38400"><option value="57600"><option value="115200">
+        <option value="230400"><option value="460800"><option value="921600">
+      </datalist>
+
+      <div class="actions">
+        <button type="submit" id="save" class="btn btn-primary">Сохранить настройки</button>
+        <button type="button" id="reload" class="btn btn-secondary">Перечитать</button>
+        <span class="spacer"></span>
+        <button type="button" id="reboot" class="btn btn-danger">Перезагрузить плату</button>
+      </div>
+    </form>
+
+    <footer>Сохранение пишет параметры в NVS. Сеть, имя устройства и TCP‑порты применяются после перезагрузки; формат UART — сразу. Панель, OTA и AP по кнопке BOOT работают без пароля.</footer>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var form = document.getElementById("config");
+      var statusBox = document.getElementById("status");
+      var saveButton = document.getElementById("save");
+      var reloadButton = document.getElementById("reload");
+      var rebootButton = document.getElementById("reboot");
+      var wifiToggle = document.getElementById("wifiToggle");
+      var wifiSettings = document.getElementById("wifiSettings");
+      var wifiBadge = document.getElementById("wifiBadge");
+      var summarySsid = document.getElementById("wifiSummarySsid");
+      var summaryIp = document.getElementById("wifiSummaryIp");
+      var summaryAp = document.getElementById("wifiSummaryAp");
+      var batteryBadge = document.getElementById("batteryBadge");
+      var wifiSignal = document.getElementById("wifiSignal");
+      var wifiRssi = document.getElementById("wifiRssi");
+      var lastNetState = "";
+
+      function setStatus(message, kind) {
+        statusBox.textContent = message;
+        statusBox.className = "status" + (kind ? " " + kind : "");
+      }
+
+      function setWifiExpanded(expanded) {
+        wifiSettings.hidden = !expanded;
+        wifiToggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+        wifiToggle.textContent = expanded ? "Скрыть настройки Wi‑Fi ↑" : "Открыть настройки Wi‑Fi →";
+      }
+
+      function updateWifiSummary() {
+        var ssidField = form.querySelector('[name="WiFi_ssid"]');
+        var nameField = form.querySelector('[name="receiverName"]');
+        var match = lastNetState.match(/STA\s+(\d{1,3}(?:\.\d{1,3}){3})/);
+        summarySsid.textContent = (ssidField && ssidField.value) || "—";
+        summaryIp.textContent = match ? match[1] : ((ssidField && ssidField.value) ? "ожидание сети — повторные попытки" : "сеть не настроена");
+        summaryAp.textContent = "кнопка BOOT → " + ((nameField && nameField.value) || "LK8000") + " · открытая";
+        var staConnected = !!match;
+        wifiBadge.textContent = staConnected ? "STA подключён" : (lastNetState ? "STA переподключается" : "STA …");
+        wifiBadge.className = "status-pill " + (staConnected ? "ok" : "warn");
+      }
+
+      function parseRecords(text) {
+        return text.split(/\r?\n/).filter(function (line) {
+          return line.length > 0;
+        }).map(function (line) {
+          var first = line.indexOf("|");
+          var last = line.lastIndexOf("|");
+          if (first < 0 || last <= first) return null;
+          return {
+            id: line.slice(0, first),
+            value: line.slice(first + 1, last),
+            type: line.slice(last + 1)
+          };
+        }).filter(Boolean);
+      }
+
+      function applyState(text) {
+        parseRecords(text).forEach(function (record) {
+          if (record.id === "updateView") return;
+          if (record.id === "net_state") lastNetState = record.value;
+          var node = document.getElementById(record.id);
+          if (node) node.textContent = record.value;
+        });
+      }
+
+      function applyData(text) {
+        parseRecords(text).forEach(function (record) {
+          if (record.id === "updateView") return;
+          if (record.type === "chk") {
+            form.querySelectorAll('input[type="checkbox"][name="' + record.id + '"]').forEach(function (box) {
+              box.checked = record.value === "checked";
+            });
+            return;
+          }
+          if (record.type === "div") {
+            var div = document.getElementById(record.id);
+            if (div) div.textContent = record.value;
+            return;
+          }
+          var field = form.querySelector('[name="' + record.id + '"]:not([type="hidden"])');
+          if (field) field.value = record.value;
+        });
+      }
+
+      async function loadConfig() {
+        setStatus("Чтение настроек…", "busy");
+        try {
+          var responses = await Promise.all([
+            fetch("/loadRootData", { cache: "no-store" }),
+            fetch("/loadRootState", { cache: "no-store" })
+          ]);
+          if (!responses[0].ok || !responses[1].ok) {
+            throw new Error("HTTP " + responses[0].status + " / " + responses[1].status);
+          }
+          applyData(await responses[0].text());
+          applyState(await responses[1].text());
+          updateWifiSummary();
+          setStatus("Настройки прочитаны. Изменённые поля вступят в силу после нажатия «Сохранить».", "");
+        } catch (error) {
+          setStatus("Не удалось прочитать настройки: " + error.message, "error");
+        }
+      }
+
+      async function pollBattery() {
+        try {
+          var response = await fetch("/api/battery", { cache: "no-store" });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          var data = await response.json();
+          if (!data.valid) {
+            batteryBadge.textContent = "АКБ: —";
+            return;
+          }
+          batteryBadge.textContent = "АКБ " + data.cells + "S: " + Number(data.battery_v).toFixed(2) + " В · " + data.percent + "%" + (data.overrange ? " !" : "");
+          batteryBadge.className = "battery-badge" + (data.overrange ? " warn" : "");
+          batteryBadge.title = "GPIO" + data.pin + " · " + data.pin_mv + " мВ на входе · делитель " + data.divider + " · " + data.cell_mv + " мВ/банка · оценка LiPo " + data.percent + "%" + (data.overrange ? " · вход АЦП перегружен" : "");
+        } catch (error) {
+          batteryBadge.textContent = "АКБ: —";
+        }
+      }
+
+      async function pollWifi() {
+        var bars = wifiSignal.querySelectorAll(".wifi-bars i");
+        try {
+          var response = await fetch("/api/wifi", { cache: "no-store" });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          var data = await response.json();
+          if (!data.connected) {
+            bars.forEach(function (bar) { bar.className = ""; });
+            wifiSignal.className = "wifi-signal offline";
+            wifiRssi.textContent = "Wi‑Fi: нет";
+            wifiSignal.title = "Wi‑Fi STA не подключён";
+            return;
+          }
+          var level = data.rssi >= -55 ? 4 : data.rssi >= -67 ? 3 : data.rssi >= -78 ? 2 : 1;
+          var quality = level >= 3 ? "good" : level === 2 ? "fair" : "weak";
+          bars.forEach(function (bar, index) { bar.className = index < level ? "on" : ""; });
+          wifiSignal.className = "wifi-signal " + quality;
+          wifiRssi.textContent = data.rssi + " дБм";
+          wifiSignal.title = "Wi‑Fi " + (data.ssid || "") + ": " + data.rssi + " дБм, " + data.percent + "%";
+        } catch (error) {
+          bars.forEach(function (bar) { bar.className = ""; });
+          wifiSignal.className = "wifi-signal offline";
+          wifiRssi.textContent = "Wi‑Fi: —";
+          wifiSignal.title = "Уровень сигнала Wi‑Fi недоступен";
+        }
+      }
+
+      wifiToggle.addEventListener("click", function () {
+        setWifiExpanded(wifiSettings.hidden);
+      });
+
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        saveButton.disabled = true;
+        setStatus("Сохранение настроек…", "busy");
+        try {
+          var body = new URLSearchParams(new FormData(form)).toString();
+          var response = await fetch("/set", {
+            method: "POST",
+            cache: "no-store",
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: body
+          });
+          var answer = await response.text();
+          if (!response.ok) throw new Error(answer || ("HTTP " + response.status));
+          var wifiPasswordField = form.querySelector('[name="WiFi_pw"]');
+          if (wifiPasswordField) wifiPasswordField.value = "********";
+          var successText = "Сохранено: " + answer;
+          await loadConfig();
+          setStatus(successText, "ok");
+        } catch (error) {
+          setStatus("Ошибка сохранения: " + error.message, "error");
+        } finally {
+          saveButton.disabled = false;
+        }
+      });
+
+      rebootButton.addEventListener("click", function () {
+        rebootButton.disabled = true;
+        setStatus("Отправка команды перезагрузки…", "busy");
+        fetch("/restart", { method: "POST", cache: "no-store" }).catch(function () {});
+        window.setTimeout(function () {
+          var page = [
+            "<!doctype html><html lang='ru'><head><meta charset='utf-8'>",
+            "<meta name='viewport' content='width=device-width, initial-scale=1'>",
+            "<meta http-equiv='refresh' content='8;url=/'>",
+            "<title>Перезагрузка</title></head>",
+            "<body style='font-family:Segoe UI,Arial,sans-serif;background:#0f2138;color:#e9f2ff;padding:2rem'>",
+            "<h1>Плата перезагружается…</h1>",
+            "<p>Страница обновится автоматически через несколько секунд.</p>",
+            "</body></html>"
+          ].join("");
+          document.open();
+          document.write(page);
+          document.close();
+        }, 500);
+      });
+
+      reloadButton.addEventListener("click", loadConfig);
+      setWifiExpanded(false);
+      pollBattery();
+      window.setInterval(pollBattery, 2000);
+      pollWifi();
+      window.setInterval(pollWifi, 3000);
+      loadConfig();
+    })();
+  </script>
+</body>
+</html>

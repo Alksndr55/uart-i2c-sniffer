@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Терминал UART · UART I2C Sniffer by Alksndr</title>
+  <style>
+    :root {
+      --bg: #07111e;
+      --bar: #0b1a2d;
+      --tabs: #0d2037;
+      --strip: #0b1c30;
+      --toolbar: #0a182a;
+      --viewport: #050d18;
+      --line: #1d3855;
+      --line-soft: #152b43;
+      --ink: #e5f2ff;
+      --muted: #7f9dbb;
+      --dim: #547294;
+      --blue: #0b77d9;
+      --green: #55d7a0;
+      --amber: #f3b64b;
+      --purple: #b37be5;
+      --danger: #ff8d8d;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      color: var(--ink);
+      background: var(--bg);
+      font: 14px/1.4 "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      min-height: 62px;
+      padding: 10px 24px;
+      background: var(--bar);
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .back {
+      display: inline-flex;
+      align-items: center;
+      min-height: 36px;
+      padding: 6px 15px;
+      border: 1px solid #355b84;
+      border-radius: 9px;
+      color: #e4f0fc;
+      background: #183452;
+      font-weight: 650;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .back:hover { background: #21476b; }
+    .brand { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+    .brand h1 { margin: 0; font-size: 21px; letter-spacing: -.2px; }
+    .brand span { color: var(--muted); font-size: 13px; }
+    .top-right { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    .battery-badge, .net-badge, .wifi-signal {
+      display: inline-flex;
+      align-items: center;
+      min-height: 29px;
+      padding: 4px 11px;
+      border: 1px solid #315272;
+      border-radius: 999px;
+      background: #112a44;
+      color: #d3e7fb;
+      font: 600 12px/1.2 Consolas, monospace;
+      white-space: nowrap;
+    }
+    .battery-badge.warn { color: #ffd08a; background: #4b2a16; border-color: #ad6b2e; }
+    .wifi-signal { gap: 7px; }
+    .wifi-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; }
+    .wifi-bars i { display: block; width: 3px; border-radius: 1px; background: #33536f; }
+    .wifi-bars i:nth-child(1) { height: 4px; }
+    .wifi-bars i:nth-child(2) { height: 7px; }
+    .wifi-bars i:nth-child(3) { height: 10px; }
+    .wifi-bars i:nth-child(4) { height: 13px; }
+    .wifi-signal.good .wifi-bars i.on { background: #55d7a0; }
+    .wifi-signal.fair .wifi-bars i.on { background: #f3b64b; }
+    .wifi-signal.weak .wifi-bars i.on { background: #ff8d8d; }
+    .wifi-signal.offline { color: #8aa4bd; }
+    .tabs-bar { display: flex; align-items: center; gap: 6px; padding: 10px 24px; background: var(--tabs); }
+    .tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 40px;
+      padding: 7px 18px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      color: #93b0cc;
+      font: 650 15px/1.2 Consolas, monospace;
+      text-decoration: none;
+    }
+    .tab .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tab-color); flex: 0 0 auto; }
+    .tab:hover { background: #132d4a; color: #e5f2ff; }
+    .tab.active { color: #fff; background: #1a4069; border-color: #33638f; }
+    .tcp-pill {
+      margin-left: auto;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: #124a7a;
+      color: #bfe3ff;
+      font: 700 12px/1.2 Consolas, monospace;
+      white-space: nowrap;
+    }
+    .portbar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-height: 58px;
+      padding: 9px 24px;
+      background: var(--strip);
+      border-top: 1px solid #17314b;
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .port-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--port-color, var(--blue)); flex: 0 0 auto; }
+    .port-name { font-size: 18px; font-weight: 700; }
+    .port-hw { color: #78a4cf; font-weight: 650; font-size: 13px; }
+    .port-pins { color: #c5d9ed; font: 15px/1.3 Consolas, monospace; margin-left: 12px; }
+    .stream-state { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--green); font-size: 13px; font-weight: 600; }
+    .stream-state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+    .stream-state.paused { color: var(--amber); }
+    .stream-state.error { color: var(--danger); }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 24px;
+      background: var(--toolbar);
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .segmented { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid #294969; border-radius: 10px; background: #142942; }
+    .segmented button {
+      min-height: 30px;
+      padding: 4px 17px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: #a9c1dd;
+      font: 650 12px/1.2 "Segoe UI", sans-serif;
+      cursor: pointer;
+    }
+    .segmented button.active { background: #2d5f92; color: #fff; }
+    .tool-btn {
+      min-height: 36px;
+      padding: 6px 16px;
+      border: 1px solid #3a6088;
+      border-radius: 8px;
+      background: #1d3b5c;
+      color: #e5f0fb;
+      font: 650 13px/1.2 "Segoe UI", sans-serif;
+      cursor: pointer;
+    }
+    .tool-btn:hover { background: #284f76; }
+    .tool-btn.active { background: #5b4315; border-color: #a97a20; color: #ffe0a1; }
+    .tool-btn:disabled { opacity: .6; cursor: wait; }
+    .check { display: inline-flex; align-items: center; gap: 8px; color: #dbe8f5; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .check input { width: 17px; height: 17px; accent-color: var(--blue); }
+    .lines-info { margin-left: auto; color: #6f8ba8; font-size: 12px; }
+    .terminal-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 24px 8px; }
+    .viewport {
+      flex: 1;
+      min-height: 310px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--viewport);
+    }
+    .log-head {
+      display: grid;
+      grid-template-columns: 152px 132px 1fr;
+      gap: 0;
+      padding: 13px 24px 10px;
+      border-bottom: 1px solid var(--line-soft);
+      color: var(--dim);
+      font-size: 12px;
+      flex: 0 0 auto;
+    }
+    .log-rows { flex: 1; overflow-y: auto; padding: 7px 24px 10px; scrollbar-color: #35597f #0f2238; scrollbar-width: thin; }
+    .log-row {
+      display: grid;
+      grid-template-columns: 152px 132px 1fr;
+      align-items: baseline;
+      gap: 0;
+      padding: 6px 0;
+      font: 16px/1.45 Consolas, "Courier New", monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .log-row .ts { color: #6e8ba9; }
+    .log-row .dir-cell { display: inline-flex; align-items: center; gap: 11px; }
+    .dir-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 40px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font: 700 12px/1.5 Consolas, monospace;
+    }
+    .log-row.rx .dir-badge { color: var(--green); background: #0c3a2e; }
+    .log-row.tx .dir-badge { color: var(--amber); background: #49330f; }
+    .log-row .arrow { color: #7f9ab7; font-size: 13px; }
+    .log-row.rx .payload { color: #e5f2ff; }
+    .log-row.tx .payload { color: #ffe1aa; }
+    .log-row.i2c .dir-badge { color: #8be8ef; background: #0b3b47; }
+    .log-row.i2c .payload { color: #e5f2ff; }
+    .empty { padding: 42px 24px; color: #6e8ba9; font-size: 15px; text-align: center; }
+    .log-footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 9px 24px 11px;
+      border-top: 1px solid var(--line-soft);
+      color: #557594;
+      font-size: 12px;
+      flex: 0 0 auto;
+      flex-wrap: wrap;
+    }
+    .help {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 3px 6px;
+      color: #7f9dbb;
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+    .help span:last-child { margin-left: auto; }
+    @media (max-width: 760px) {
+      .topbar, .tabs-bar, .portbar, .toolbar { padding-left: 12px; padding-right: 12px; }
+      .terminal-wrap { padding: 10px 10px 5px; }
+      .brand span { display: none; }
+      .top-right { margin-left: 0; width: 100%; justify-content: flex-start; }
+      .tab { padding: 7px 12px; }
+      .tcp-pill { margin-left: 0; }
+      .port-pins { margin-left: 0; width: 100%; }
+      .stream-state { margin-left: 0; }
+      .lines-info { margin-left: 0; width: 100%; }
+      .log-head { display: none; }
+      .log-rows { padding: 8px 12px; }
+      .log-row { display: block; padding: 8px 0; border-bottom: 1px solid #0f2238; font-size: 14px; }
+      .log-row .ts { margin-right: 10px; font-size: 12px; }
+      .log-row .dir-cell { margin-right: 8px; }
+      .log-footer { padding-left: 12px; padding-right: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="back" href="/">← К панели</a>
+    <div class="brand">
+      <h1>Терминал UART</h1>
+      <span>UART I2C Sniffer by Alksndr</span>
+    </div>
+    <div class="top-right">
+      <span class="wifi-signal offline" id="wifiSignal" title="Уровень сигнала Wi‑Fi">
+        <span class="wifi-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="wifiRssi">Wi‑Fi: …</span>
+      </span>
+      <span class="battery-badge" id="batteryBadge" title="Напряжение батареи">АКБ: …</span>
+      <span class="net-badge" id="netBadge">STA …</span>
+    </div>
+  </header>
+
+  <nav class="tabs-bar" aria-label="Выбор UART">
+    <a class="tab" id="tab0" href="?port=0" style="--tab-color:#0b77d9"><span class="dot"></span>COM0</a>
+    <a class="tab" id="tab1" href="?port=1" style="--tab-color:#0e9373"><span class="dot"></span>COM1</a>
+    <a class="tab" id="tab2" href="?port=2" style="--tab-color:#0f7f8c"><span class="dot"></span>I²C</a>
+    <span class="tcp-pill" id="tcpPill">TCP … ↔ UART…</span>
+  </nav>
+
+  <section class="portbar">
+    <span class="port-dot" id="portDot"></span>
+    <strong class="port-name" id="portName">COM0</strong>
+    <span class="port-hw" id="portHw">UART0</span>
+    <span class="port-pins" id="portPins">…</span>
+    <span class="stream-state" id="streamState">Опрос…</span>
+  </section>
+
+  <section class="toolbar">
+    <div class="segmented" id="filterGroup" role="group" aria-label="Фильтр направления">
+      <button type="button" data-filter="all" class="active">Всё</button>
+      <button type="button" data-filter="rx">RX</button>
+      <button type="button" data-filter="tx">TX</button>
+    </div>
+    <label class="check"><input type="checkbox" id="autoscroll" checked> Автопрокрутка</label>
+    <button type="button" class="tool-btn" id="pauseBtn">Пауза</button>
+    <button type="button" class="tool-btn" id="clearBtn">Очистить</button>
+    <button type="button" class="tool-btn" id="downloadBtn">Скачать .txt</button>
+    <span class="lines-info">Буфер порта: последние 96 событий</span>
+  </section>
+
+  <main class="terminal-wrap">
+    <section class="viewport" aria-label="Лог терминала">
+      <div class="log-head"><span>время работы</span><span>направление</span><span>данные</span></div>
+      <div class="log-rows" id="logRows" role="log" aria-live="polite"></div>
+      <div class="empty" id="emptyState">Ожидание данных… Новые строки появятся автоматически.</div>
+      <div class="log-footer">
+        <span id="stats">строк: 0 · RX: 0 · TX: 0</span>
+        <span id="byteStats">RX 0 Б · TX 0 Б</span>
+      </div>
+    </section>
+    <div class="help">
+      <span>Просмотр пассивный: данные одновременно уходят TCP‑клиентам порта. Монитор не отправляет ничего в UART.</span>
+      <span>Esc — назад в панель · данные не прерываются</span>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var PORTS = [
+        { name: "COM0", hw: "UART0", color: "#0b77d9", pins: "RX D21 · TX TX0 (GPIO1)", rx: "← D21", tx: "→ TX0", tcp: "8880" },
+        { name: "COM1", hw: "UART1", color: "#0e9373", pins: "RX D16 (RX2) · TX D17 (TX2)", rx: "← D16", tx: "→ D17", tcp: "8881" },
+        { name: "I²C", hw: "I²C", color: "#0f7f8c", pins: "SDA D23 · SCL D22 · TCP 8882 · мастер / сниффер", rx: "", tx: "", tcp: "8882", isI2C: true }
+      ];
+      var MAX_ROWS = 200;
+      var query = new URLSearchParams(window.location.search);
+      var parsedPort = parseInt(query.get("port"), 10);
+      var port = (parsedPort >= 0 && parsedPort < PORTS.length) ? parsedPort : 0;
+      var info = PORTS[port];
+
+      var logRows = document.getElementById("logRows");
+      var viewport = document.getElementById("viewport");
+      var emptyState = document.getElementById("emptyState");
+      var statsEl = document.getElementById("stats");
+      var byteStatsEl = document.getElementById("byteStats");
+      var streamState = document.getElementById("streamState");
+      var pauseBtn = document.getElementById("pauseBtn");
+      var clearBtn = document.getElementById("clearBtn");
+      var downloadBtn = document.getElementById("downloadBtn");
+      var autoscroll = document.getElementById("autoscroll");
+      var batteryBadge = document.getElementById("batteryBadge");
+      var wifiSignal = document.getElementById("wifiSignal");
+      var wifiRssi = document.getElementById("wifiRssi");
+      var netBadge = document.getElementById("netBadge");
+      var filterGroup = document.getElementById("filterGroup");
+
+      var events = [];
+      var lastSeq = 0;
+      var paused = false;
+      var filter = "all";
+      var polling = false;
+      var pollTimer = null;
+      var online = false;
+
+      document.title = "Терминал " + info.name + " · UART I2C Sniffer by Alksndr";
+      document.querySelector(".brand h1").textContent = "Терминал " + info.name;
+      document.body.style.setProperty("--port-color", info.color);
+      document.getElementById("portDot").style.background = info.color;
+      document.getElementById("portName").textContent = info.name;
+      document.getElementById("portHw").textContent = info.hw;
+      document.getElementById("portPins").textContent = info.pins;
+      document.getElementById("tcpPill").textContent = "TCP " + info.tcp + " ↔ " + info.hw;
+      if (info.isI2C) filterGroup.hidden = true;
+      emptyState.textContent = info.isI2C
+        ? "Ожидание трафика I²C… В режиме мастера команды TCP 8882 появятся здесь."
+        : "Ожидание данных… Новые строки появятся автоматически.";
+      for (var tabIndex = 0; tabIndex < PORTS.length; tabIndex++) {
+        var tab = document.getElementById("tab" + tabIndex);
+        if (tabIndex === port) tab.className = "tab active";
+      }
+
+      function formatUptime(ms) {
+        var total = Math.max(0, Math.floor(Number(ms) || 0));
+        var hours = Math.floor(total / 3600000);
+        var minutes = Math.floor((total % 3600000) / 60000);
+        var seconds = Math.floor((total % 60000) / 1000);
+        var millis = total % 1000;
+        function pad(value, width) { return String(value).padStart(width, "0"); }
+        return (hours > 0 ? pad(hours, 2) + ":" : "") + pad(minutes, 2) + ":" + pad(seconds, 2) + "." + pad(millis, 3);
+      }
+
+      function setStreamState(text, className) {
+        streamState.textContent = text;
+        streamState.className = "stream-state" + (className ? " " + className : "");
+      }
+
+      function visibleEvents() {
+        if (info.isI2C) return events;
+        if (filter === "all") return events;
+        return events.filter(function (event) { return event.dir === filter; });
+      }
+
+      function render() {
+        var shown = visibleEvents();
+        logRows.textContent = "";
+        if (!shown.length) {
+          emptyState.hidden = false;
+          emptyState.textContent = info.isI2C
+            ? (paused ? "Отображение приостановлено. Нажмите «Продолжить»." : "Ожидание трафика I²C… В режиме мастера команды TCP 8882 появятся здесь.")
+            : paused
+            ? "Отображение приостановлено. Нажмите «Продолжить», чтобы получить новые строки."
+            : "Ожидание данных… Новые строки появятся автоматически.";
+        } else {
+          emptyState.hidden = true;
+          var fragment = document.createDocumentFragment();
+          shown.forEach(function (event) {
+            var row = document.createElement("div");
+            row.className = "log-row " + (event.dir === "tx" ? "tx" : (event.dir === "i2c" ? "i2c" : "rx"));
+
+            var ts = document.createElement("span");
+            ts.className = "ts";
+            ts.textContent = formatUptime(event.t);
+
+            var dirCell = document.createElement("span");
+            dirCell.className = "dir-cell";
+            var badge = document.createElement("span");
+            badge.className = "dir-badge";
+            badge.textContent = event.dir === "tx" ? "TX" : (event.dir === "i2c" ? "I²C" : "RX");
+            var arrow = document.createElement("span");
+            arrow.className = "arrow";
+            arrow.textContent = event.dir === "tx" ? info.tx : (event.dir === "i2c" ? "" : info.rx);
+            dirCell.appendChild(badge);
+            dirCell.appendChild(arrow);
+
+            var payload = document.createElement("span");
+            payload.className = "payload";
+            payload.textContent = event.data;
+
+            row.appendChild(ts);
+            row.appendChild(dirCell);
+            row.appendChild(payload);
+            fragment.appendChild(row);
+          });
+          logRows.appendChild(fragment);
+        }
+        if (info.isI2C) {
+          statsEl.textContent = "событий: " + shown.length;
+          byteStatsEl.hidden = true;
+        } else {
+          var rxCount = shown.filter(function (event) { return event.dir === "rx"; }).length;
+          var txCount = shown.length - rxCount;
+          statsEl.textContent = "строк: " + shown.length + " · RX: " + rxCount + " · TX: " + txCount;
+        }
+        if (autoscroll.checked && !paused) logRows.scrollTop = logRows.scrollHeight;
+      }
+
+      function schedule(delay) {
+        if (pollTimer !== null) window.clearTimeout(pollTimer);
+        pollTimer = window.setTimeout(poll, delay);
+      }
+
+      async function poll() {
+        pollTimer = null;
+        if (paused || polling) return;
+        polling = true;
+        try {
+          var response = await fetch("/api/terminal?port=" + port + "&after=" + lastSeq, { cache: "no-store" });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          var payload = await response.json();
+          if (payload.reset) events = [];
+          var incoming = Array.isArray(payload.events) ? payload.events : [];
+          incoming.forEach(function (event) { events.push(event); });
+          events.sort(function (a, b) { return a.seq - b.seq; });
+          if (events.length > MAX_ROWS) events = events.slice(events.length - MAX_ROWS);
+          lastSeq = Number(payload.next) || 0;
+          byteStatsEl.textContent = "RX " + (Number(payload.rx_total) || 0) + " Б · TX " + (Number(payload.tx_total) || 0) + " Б";
+          online = true;
+          setStreamState(paused ? "Пауза" : "Опрос активен", paused ? "paused" : "");
+          render();
+          polling = false;
+          if (payload.more && !paused) {
+            schedule(25);
+            return;
+          }
+          schedule(500);
+        } catch (error) {
+          polling = false;
+          online = false;
+          setStreamState("Нет связи с платой", "error");
+          schedule(1500);
+        }
+      }
+
+      document.querySelectorAll(".segmented button").forEach(function (button) {
+        button.addEventListener("click", function () {
+          filter = button.getAttribute("data-filter");
+          document.querySelectorAll(".segmented button").forEach(function (item) {
+            item.className = item === button ? "active" : "";
+          });
+          render();
+        });
+      });
+
+      pauseBtn.addEventListener("click", function () {
+        paused = !paused;
+        pauseBtn.textContent = paused ? "Продолжить" : "Пауза";
+        pauseBtn.className = "tool-btn" + (paused ? " active" : "");
+        if (paused) {
+          if (pollTimer !== null) window.clearTimeout(pollTimer);
+          pollTimer = null;
+          setStreamState("Пауза", "paused");
+          render();
+        } else {
+          setStreamState("Опрос активен", "");
+          render();
+          poll();
+        }
+      });
+
+      clearBtn.addEventListener("click", function () {
+        events = [];
+        render();
+      });
+
+      downloadBtn.addEventListener("click", function () {
+        var lines = visibleEvents().map(function (event) {
+          return "[" + formatUptime(event.t) + "] " + (event.dir === "tx" ? "TX" : "RX") + "  " + event.data;
+        });
+        if (!lines.length) lines = ["(буфер пуст)"];
+        var blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/plain;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        var now = new Date();
+        function two(value) { return String(value).padStart(2, "0"); }
+        link.href = url;
+        link.download = "esp32-terminal-" + info.name.toLowerCase() + "-" + now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + "-" + two(now.getHours()) + two(now.getMinutes()) + ".txt";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      });
+
+      autoscroll.addEventListener("change", function () {
+        if (autoscroll.checked && !paused) logRows.scrollTop = logRows.scrollHeight;
+      });
+
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") window.location.href = "/";
+      });
+
+      async function pollBattery() {
+        try {
+          var response = await fetch("/api/battery", { cache: "no-store" });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          var data = await response.json();
+          if (!data.valid) {
+            batteryBadge.textContent = "АКБ: —";
+            return;
+          }
+          batteryBadge.textContent = "АКБ " + data.cells + "S: " + Number(data.battery_v).toFixed(2) + " В · " + data.percent + "%" + (data.overrange ? " !" : "");
+          batteryBadge.className = "battery-badge" + (data.overrange ? " warn" : "");
+          batteryBadge.title = "GPIO" + data.pin + " · " + data.pin_mv + " мВ на входе · делитель " + data.divider + " · " + data.cell_mv + " мВ/банка · оценка LiPo " + data.percent + "%" + (data.overrange ? " · вход АЦП перегружен" : "");
+        } catch (error) {
+          batteryBadge.textContent = "АКБ: —";
+        }
+      }
+
+      async function pollNetState() {
+        try {
+          var response = await fetch("/loadRootState", { cache: "no-store" });
+          if (!response.ok) return;
+          var text = await response.text();
+          var record = text.split(/\r?\n/).find(function (line) { return line.indexOf("net_state|") === 0; });
+          if (!record) return;
+          var parts = record.split("|");
+          var state = parts.length >= 2 ? parts[1] : "";
+          var match = state.match(/STA\s+(\d{1,3}(?:\.\d{1,3}){3})/);
+          netBadge.textContent = match ? "STA " + match[1] : (state || "ESP32");
+        } catch (error) { /* keep last state */ }
+      }
+
+      async function pollWifi() {
+        var bars = wifiSignal.querySelectorAll(".wifi-bars i");
+        try {
+          var response = await fetch("/api/wifi", { cache: "no-store" });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          var data = await response.json();
+          if (!data.connected) {
+            bars.forEach(function (bar) { bar.className = ""; });
+            wifiSignal.className = "wifi-signal offline";
+            wifiRssi.textContent = "Wi‑Fi: нет";
+            wifiSignal.title = "Wi‑Fi STA не подключён";
+            return;
+          }
+          var level = data.rssi >= -55 ? 4 : data.rssi >= -67 ? 3 : data.rssi >= -78 ? 2 : 1;
+          var quality = level >= 3 ? "good" : level === 2 ? "fair" : "weak";
+          bars.forEach(function (bar, index) { bar.className = index < level ? "on" : ""; });
+          wifiSignal.className = "wifi-signal " + quality;
+          wifiRssi.textContent = data.rssi + " дБм";
+          wifiSignal.title = "Wi‑Fi " + (data.ssid || "") + ": " + data.rssi + " дБм, " + data.percent + "%";
+        } catch (error) {
+          bars.forEach(function (bar) { bar.className = ""; });
+          wifiSignal.className = "wifi-signal offline";
+          wifiRssi.textContent = "Wi‑Fi: —";
+          wifiSignal.title = "Уровень сигнала Wi‑Fi недоступен";
+        }
+      }
+
+      render();
+      pollBattery();
+      pollNetState();
+      pollWifi();
+      window.setInterval(pollBattery, 2000);
+      window.setInterval(pollNetState, 10000);
+      window.setInterval(pollWifi, 3000);
+      poll();
+    })();
+  </script>
+</body>
+</html>
