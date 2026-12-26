@@ -1,0 +1,15 @@
+.pio/
+idf/.pio/
+idf/sdkconfig.esp32dev
+idf/sdkconfig
+.vscode/
+.venv/
+*.pyc
+__pycache__/
+dist/
+verification/
+mockups/
+baseline/
+publish/
+AUDIT.md
+NETWORK.md
